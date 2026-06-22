@@ -1,0 +1,1525 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Design2AI</title>
+  <style>
+    :root {
+      --bg: #f6f7f8;
+      --panel: #ffffff;
+      --border: #d8dde3;
+      --text: #1f2933;
+      --muted: #667085;
+      --accent: #0f766e;
+      --accent-dark: #0b5d56;
+      --danger: #b42318;
+      --code: #111827;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+
+    header {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border);
+      background: var(--panel);
+    }
+
+    .brand-logo {
+      width: min(300px, 72vw);
+      height: auto;
+      display: block;
+      margin-bottom: 6px;
+    }
+
+    header p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .toolbar {
+      display: grid;
+      grid-template-columns: 1.4fr 1.2fr auto auto;
+      gap: 10px;
+      padding: 14px 20px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      align-items: end;
+    }
+
+    label {
+      display: block;
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+
+    input, select, button, textarea {
+      font: inherit;
+    }
+
+    input, select {
+      width: 100%;
+      padding: 9px 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #fff;
+    }
+
+    button {
+      padding: 10px 14px;
+      border: 0;
+      border-radius: 8px;
+      background: var(--accent);
+      color: #fff;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    button:hover { background: var(--accent-dark); }
+    button.secondary { background: #475467; }
+    button.secondary:hover { background: #344054; }
+
+    #loadButton {
+      width: 104px;
+    }
+
+    main {
+      display: grid;
+      grid-template-columns: 330px 330px 1fr;
+      gap: 12px;
+      padding: 12px;
+      flex: 1 1 auto;
+      min-height: 0;
+    }
+
+    section {
+      min-height: 0;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    section h2 {
+      margin: 0;
+      padding: 12px 14px;
+      font-size: 15px;
+      border-bottom: 1px solid var(--border);
+      background: #fbfcfd;
+    }
+
+    .section-heading {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 7px 10px 14px;
+      border-bottom: 1px solid var(--border);
+      background: #fbfcfd;
+    }
+
+    .section-heading h2 {
+      padding: 0;
+      border-bottom: 0;
+      background: transparent;
+    }
+
+    .section-heading button {
+      padding: 10px 14px;
+      font-size: inherit;
+      width: 104px;
+    }
+
+    .content {
+      overflow: auto;
+      padding: 10px;
+      min-height: 0;
+    }
+
+    .page-button {
+      width: 100%;
+      display: block;
+      text-align: left;
+      color: var(--text);
+      background: #fff;
+      border: 1px solid var(--border);
+      margin-bottom: 8px;
+      padding: 10px;
+    }
+
+    .page-button:hover, .page-button.active {
+      background: #ecfdf5;
+      border-color: var(--accent);
+    }
+
+    .node-row {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      white-space: nowrap;
+    }
+
+    .twisty {
+      width: 18px;
+      height: 22px;
+      padding: 0;
+      border-radius: 4px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 11px;
+      line-height: 1;
+      flex: 0 0 auto;
+    }
+
+    .twisty:hover { background: #eef2f6; color: var(--text); }
+    .twisty.empty { visibility: hidden; }
+
+    .node {
+      display: block;
+      padding: 4px 6px;
+      margin: 1px 0;
+      border-radius: 6px;
+      cursor: pointer;
+      user-select: none;
+      white-space: nowrap;
+      font-size: 13px;
+      flex: 1 1 auto;
+    }
+
+    .node:hover { background: #f2f4f7; }
+    .node.active { background: #d1fae5; color: #064e3b; }
+    .node .type { color: var(--muted); font-size: 11px; margin-left: 4px; }
+    .children { margin-left: 14px; border-left: 1px dotted #cbd5e1; padding-left: 8px; }
+
+    button:focus-visible,
+    input:focus-visible,
+    select:focus-visible,
+    .node:focus-visible {
+      outline: 3px solid rgba(15, 118, 110, 0.3);
+      outline-offset: 2px;
+    }
+
+    .preview-tools {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      padding: 10px;
+      border-bottom: 1px solid var(--border);
+      background: #fbfcfd;
+      flex-wrap: wrap;
+    }
+
+    .preview-tools button {
+      padding: 7px 10px;
+      font-size: 12px;
+      background: #475467;
+    }
+
+    .preview-tools button.active {
+      background: var(--accent);
+    }
+
+    .preview-tools small {
+      color: var(--muted);
+    }
+
+    .export-tools {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      padding: 10px;
+      border-bottom: 1px solid var(--border);
+      background: #fff;
+      flex-wrap: wrap;
+    }
+
+    .export-tools button {
+      padding: 7px 10px;
+      font-size: 12px;
+    }
+
+    .export-tools button.secondary {
+      background: #475467;
+    }
+
+    .export-tools small {
+      color: var(--muted);
+    }
+
+    .preview-wrap {
+      height: 52vh;
+      min-height: 320px;
+      max-height: 620px;
+      overflow: auto;
+      display: flex;
+      align-items: flex-start;
+      justify-content: flex-start;
+      padding: 24px;
+      background: linear-gradient(45deg, #f8fafc 25%, transparent 25%),
+                  linear-gradient(-45deg, #f8fafc 25%, transparent 25%),
+                  linear-gradient(45deg, transparent 75%, #f8fafc 75%),
+                  linear-gradient(-45deg, transparent 75%, #f8fafc 75%);
+      background-size: 20px 20px;
+      background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .preview-wrap.fit {
+      align-items: center;
+      justify-content: center;
+    }
+
+    #previewImage {
+      display: none;
+      box-shadow: 0 10px 30px rgba(0,0,0,.15);
+      background: #fff;
+      flex: 0 0 auto;
+    }
+
+    .preview-wrap.fit #previewImage {
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+    }
+
+    .preview-wrap.actual #previewImage {
+      max-width: none;
+      max-height: none;
+    }
+
+    .empty {
+      color: var(--muted);
+      font-size: 13px;
+      text-align: center;
+      padding: 20px;
+    }
+
+    .meta {
+      display: grid;
+      grid-template-columns: 110px 1fr;
+      gap: 6px 10px;
+      font-size: 13px;
+      margin-bottom: 10px;
+    }
+
+    .meta dt { color: var(--muted); }
+    .meta dd { margin: 0; overflow-wrap: anywhere; }
+
+    pre {
+      margin: 0;
+      padding: 12px;
+      border-radius: 8px;
+      background: var(--code);
+      color: #e5e7eb;
+      overflow: auto;
+      max-height: 36vh;
+      font-size: 12px;
+      line-height: 1.5;
+    }
+
+    .status {
+      padding: 8px 20px;
+      font-size: 13px;
+      text-align: right;
+      color: var(--muted);
+      background: #fff;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .error { color: var(--danger); }
+
+    .site-footer {
+      padding: 0 24px 24px;
+      color: var(--muted);
+      font-size: 12px;
+      text-align: center;
+    }
+
+    @media (max-width: 1000px) {
+      .toolbar { grid-template-columns: 1fr; }
+      main { grid-template-columns: 1fr; height: auto; }
+      section { min-height: 280px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <svg
+      class="brand-logo"
+      viewBox="0 0 860 190"
+      xmlns="http://www.w3.org/2000/svg"
+      role="img"
+      aria-labelledby="logoTitle logoDesc"
+    >
+      <title id="logoTitle">Design2AI logo</title>
+      <desc id="logoDesc">A left-leaning W-shaped node mark flowing into the text Design2AI.</desc>
+      <defs>
+        <linearGradient id="flowGrad" x1="166" y1="0" x2="274" y2="0" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#20bf72" />
+          <stop offset="48%" stop-color="#168cf0" />
+          <stop offset="100%" stop-color="#6736e8" />
+        </linearGradient>
+        <linearGradient id="textGrad" x1="570" y1="0" x2="735" y2="0" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#0e8cff" />
+          <stop offset="100%" stop-color="#6d35e9" />
+        </linearGradient>
+        <filter id="softShadow" x="-20%" y="-20%" width="140%" height="140%">
+          <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#0d2038" flood-opacity="0.10"/>
+        </filter>
+      </defs>
+      <g filter="url(#softShadow)">
+        <line x1="58" y1="45" x2="142" y2="70" stroke="#5a35e8" stroke-width="8" stroke-linecap="round"/>
+        <line x1="142" y1="70" x2="58" y2="96" stroke="#1488f4" stroke-width="8" stroke-linecap="round"/>
+        <line x1="58" y1="96" x2="142" y2="122" stroke="#22aeb6" stroke-width="8" stroke-linecap="round"/>
+        <line x1="142" y1="122" x2="58" y2="147" stroke="#f28a1d" stroke-width="8" stroke-linecap="round"/>
+        <circle cx="58" cy="45" r="17" fill="#5a35e8"/>
+        <circle cx="142" cy="70" r="17" fill="#1488f4"/>
+        <circle cx="58" cy="96" r="17" fill="#3dbf45"/>
+        <circle cx="142" cy="122" r="17" fill="#ff8424"/>
+        <circle cx="58" cy="147" r="17" fill="#f43f78"/>
+      </g>
+      <g fill="url(#flowGrad)">
+        <rect x="166" y="58" width="50" height="11" rx="6"/>
+        <rect x="228" y="58" width="24" height="11" rx="6"/>
+        <circle cx="178" cy="96" r="5.5"/>
+        <rect x="196" y="90.5" width="70" height="11" rx="6"/>
+        <rect x="166" y="126" width="32" height="11" rx="6"/>
+        <circle cx="212" cy="131.5" r="5.5"/>
+        <rect x="230" y="126" width="44" height="11" rx="6"/>
+      </g>
+      <text
+        x="325"
+        y="124"
+        font-size="74"
+        font-family="Arial, Helvetica, sans-serif"
+        font-weight="800"
+        letter-spacing="-2"
+      >
+        <tspan fill="#0d2038">Design</tspan><tspan fill="url(#textGrad)">2AI</tspan>
+      </text>
+    </svg>
+    <p>FigmaのデザインデータをFigma File APIで取得し、ダウンロードできます。</p>
+  </header>
+
+  <div class="toolbar">
+    <div>
+      <label for="figmaUrl">Figma共有URL または File Key</label>
+      <input id="figmaUrl" placeholder="https://www.figma.com/design/FILE_KEY/... または FILE_KEY" />
+    </div>
+    <div>
+      <label for="token">個人アクセストークン</label>
+      <input id="token" type="password" placeholder="figd_..." autocomplete="off" />
+    </div>
+    <div>
+      <label for="scale">画像スケール</label>
+      <select id="scale">
+        <option value="0.5">0.5</option>
+        <option value="1" selected>1</option>
+        <option value="2">2</option>
+        <option value="3">3</option>
+        <option value="4">4</option>
+      </select>
+    </div>
+    <button id="loadButton">Figma取得</button>
+  </div>
+
+  <div id="status" class="status">未取得</div>
+
+  <main>
+    <section>
+      <h2>Page一覧</h2>
+      <div id="pages" class="content"><div class="empty">Figma取得後に表示されます。</div></div>
+    </section>
+
+    <section>
+      <h2>Layerツリー</h2>
+      <div id="layers" class="content"><div class="empty">Pageを選択してください。</div></div>
+    </section>
+
+    <section>
+      <div class="section-heading">
+        <h2>プレビュー / エクスポート</h2>
+        <button id="downloadBundleZipButton" type="button">一括DL</button>
+      </div>
+      <div class="preview-tools">
+        <button id="fitModeButton" class="active" type="button">全体表示</button>
+        <button id="actualModeButton" type="button">原寸スクロール</button>
+        <small>大きいFrameは「原寸スクロール」で上下左右に確認できます。</small>
+      </div>
+      <div id="previewWrap" class="preview-wrap fit">
+        <img id="previewImage" alt="選択ノードのプレビュー" title="クリックで別ウィンドウ表示" />
+        <div id="previewEmpty" class="empty">Layerを選択するとFigma Images APIで画像を表示します。</div>
+      </div>
+      <div id="nodePreviewPanel">
+        <div class="export-tools">
+          <button id="openImageButton" class="secondary" type="button">画像を別ウィンドウで開く</button>
+          <button id="copyJsonButton" class="secondary" type="button">JSONコピー</button>
+        </div>
+        <div class="content">
+          <dl id="nodeMeta" class="meta"></dl>
+          <pre id="nodeJson">{}</pre>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">© 2026 Yoshihiro Narita</footer>
+
+  <script src="jszip.min.js"></script>
+  <script>
+    const els = {
+      figmaUrl: document.getElementById("figmaUrl"),
+      token: document.getElementById("token"),
+      scale: document.getElementById("scale"),
+      loadButton: document.getElementById("loadButton"),
+      status: document.getElementById("status"),
+      pages: document.getElementById("pages"),
+      layers: document.getElementById("layers"),
+      previewWrap: document.getElementById("previewWrap"),
+      previewImage: document.getElementById("previewImage"),
+      previewEmpty: document.getElementById("previewEmpty"),
+      fitModeButton: document.getElementById("fitModeButton"),
+      actualModeButton: document.getElementById("actualModeButton"),
+      openImageButton: document.getElementById("openImageButton"),
+      copyJsonButton: document.getElementById("copyJsonButton"),
+      downloadBundleZipButton: document.getElementById("downloadBundleZipButton"),
+      nodeMeta: document.getElementById("nodeMeta"),
+      nodeJson: document.getElementById("nodeJson"),
+    };
+
+    function createAppState(fileKey = "") {
+      return {
+        fileKey,
+        figmaJson: null,
+        selectedPageId: "",
+        selectedNodeId: "",
+        selectedNode: null,
+        selectedImage: createEmptyImageState(),
+        previewRequestId: 0,
+        imageNodes: [],
+        compositeImageNodes: [],
+        assetNodes: [],
+      };
+    }
+
+    function createEmptyImageState() {
+      return {
+        nodeId: "",
+        scale: "",
+        format: "png",
+        url: "",
+        blob: null,
+      };
+    }
+
+    let appState = createAppState();
+
+    els.loadButton.addEventListener("click", loadFigmaFile);
+    els.scale.addEventListener("change", () => {
+      if (appState.selectedNode) renderNodeImage(appState.selectedNode);
+    });
+    els.fitModeButton.addEventListener("click", () => setPreviewMode("fit"));
+    els.actualModeButton.addEventListener("click", () => setPreviewMode("actual"));
+    els.previewImage.addEventListener("click", openSelectedImage);
+    els.openImageButton.addEventListener("click", openSelectedImage);
+    els.copyJsonButton.addEventListener("click", copySelectedJson);
+    els.downloadBundleZipButton.addEventListener("click", downloadSelectedBundleZip);
+
+    function setPreviewMode(mode) {
+      const isFit = mode === "fit";
+      els.previewWrap.classList.toggle("fit", isFit);
+      els.previewWrap.classList.toggle("actual", !isFit);
+      els.fitModeButton.classList.toggle("active", isFit);
+      els.actualModeButton.classList.toggle("active", !isFit);
+    }
+
+    function setStatus(message, isError = false) {
+      els.status.textContent = message;
+      els.status.className = isError ? "status error" : "status";
+    }
+
+    function extractFileKey(input) {
+      const value = input.trim();
+      if (!value) return "";
+
+      // URL例:
+      // https://www.figma.com/design/u0ShYWshU8KQezIpXySkII/xxx
+      // https://www.figma.com/file/u0ShYWshU8KQezIpXySkII/xxx
+      const match = value.match(/figma\.com\/(?:file|design)\/([a-zA-Z0-9]+)/);
+      if (match) return match[1];
+
+      // File keyだけ入力された場合
+      return value;
+    }
+
+    async function figmaFetch(url, token) {
+      const response = await fetch(url, {
+        headers: { "X-Figma-Token": token }
+      });
+
+      const text = await response.text();
+      let data;
+      try {
+        data = JSON.parse(text);
+      } catch {
+        throw new Error(`Figma APIの応答をJSONとして解析できませんでした。HTTP ${response.status}`);
+      }
+
+      if (!response.ok) {
+        const message = data.err || data.message || `HTTP ${response.status}`;
+        throw new Error(message);
+      }
+
+      return data;
+    }
+
+    async function loadFigmaFile() {
+      const fileKey = extractFileKey(els.figmaUrl.value);
+      const token = els.token.value.trim();
+
+      if (!fileKey) {
+        setStatus("Figma共有URLとFile Keyを入力してください。", true);
+        return;
+      }
+      if (!token) {
+        setStatus("個人アクセストークンを入力してください。", true);
+        return;
+      }
+
+      appState = createAppState(fileKey);
+      resetView();
+      setStatus("FigmaファイルJSONを取得中...");
+      els.loadButton.disabled = true;
+
+      try {
+        const url = `https://api.figma.com/v1/files/${encodeURIComponent(fileKey)}`;
+        const json = await figmaFetch(url, token);
+        appState.figmaJson = json;
+        renderPages(json.document?.children ?? []);
+        setStatus(`取得完了: ${json.name ?? "Figma file"} / Page数: ${json.document?.children?.length ?? 0}`);
+      } catch (error) {
+        setStatus(`取得失敗: ${error.message}`, true);
+      } finally {
+        els.loadButton.disabled = false;
+      }
+    }
+
+    function resetView() {
+      els.pages.innerHTML = `<div class="empty">Figma取得後に表示されます。</div>`;
+      els.layers.innerHTML = `<div class="empty">Pageを選択してください。</div>`;
+      clearPreview("Layerを選択するとFigma Images APIで画像を表示します。");
+      appState.selectedImage = createEmptyImageState();
+      els.nodeMeta.innerHTML = "";
+      els.nodeJson.textContent = "{}";
+      appState.imageNodes = [];
+      appState.compositeImageNodes = [];
+      appState.assetNodes = [];
+    }
+
+    function renderPages(pages) {
+      if (!pages.length) {
+        els.pages.innerHTML = `<div class="empty">Pageが見つかりません。</div>`;
+        return;
+      }
+
+      els.pages.innerHTML = "";
+      for (const page of pages) {
+        const button = document.createElement("button");
+        button.className = "page-button";
+        button.innerHTML = `${escapeHtml(page.name)}<br><small>${page.id} / ${page.children?.length ?? 0} layers</small>`;
+        button.addEventListener("click", () => selectPage(page, button));
+        els.pages.appendChild(button);
+      }
+    }
+
+    function selectPage(page, button) {
+      appState.selectedPageId = page.id;
+      appState.selectedNodeId = "";
+
+      document.querySelectorAll(".page-button").forEach(pageButton => pageButton.classList.remove("active"));
+      button.classList.add("active");
+
+      els.layers.innerHTML = "";
+      const tree = renderNodeTree(page, true);
+      els.layers.appendChild(tree);
+      showNodeDetail(page);
+    }
+
+    function renderNodeTree(node, isRoot = false) {
+      const wrapper = document.createElement("div");
+      wrapper.dataset.treeNodeId = node.id;
+
+      const row = document.createElement("div");
+      row.className = "node-row";
+
+      const hasChildren = !!node.children?.length;
+      const twisty = document.createElement("button");
+      twisty.type = "button";
+      twisty.className = hasChildren ? "twisty" : "twisty empty";
+      twisty.textContent = isRoot ? "▼" : "▶";
+      twisty.setAttribute("aria-label", `${node.name || node.id} の子レイヤーを開閉`);
+      twisty.setAttribute("aria-expanded", String(isRoot));
+      row.appendChild(twisty);
+
+      const label = document.createElement("span");
+      label.className = "node";
+      label.tabIndex = 0;
+      label.setAttribute("role", "button");
+      label.dataset.nodeId = node.id;
+      label.innerHTML = `${isRoot ? "📄" : iconForType(node.type)} ${escapeHtml(node.name)} <span class="type">${node.type}</span>`;
+      row.appendChild(label);
+      wrapper.appendChild(row);
+
+      let childrenContainer = null;
+      let expanded = isRoot;
+
+      function ensureChildren() {
+        if (!hasChildren || childrenContainer) return;
+        childrenContainer = document.createElement("div");
+        childrenContainer.className = "children";
+        for (const child of node.children) {
+          childrenContainer.appendChild(renderNodeTree(child));
+        }
+        wrapper.appendChild(childrenContainer);
+      }
+
+      function setExpanded(next) {
+        if (!hasChildren) return;
+        expanded = next;
+        twisty.textContent = expanded ? "▼" : "▶";
+        twisty.setAttribute("aria-expanded", String(expanded));
+        if (expanded) {
+          ensureChildren();
+          childrenContainer.style.display = "block";
+        } else if (childrenContainer) {
+          childrenContainer.style.display = "none";
+        }
+      }
+
+      twisty.addEventListener("click", event => {
+        event.stopPropagation();
+        setExpanded(!expanded);
+      });
+
+      label.addEventListener("click", event => {
+        event.stopPropagation();
+        selectNode(node, label);
+      });
+
+      label.addEventListener("keydown", event => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          selectNode(node, label);
+        } else if (event.key === "ArrowRight" && hasChildren) {
+          event.preventDefault();
+          setExpanded(true);
+        } else if (event.key === "ArrowLeft" && hasChildren) {
+          event.preventDefault();
+          setExpanded(false);
+        }
+      });
+
+      label.addEventListener("dblclick", event => {
+        event.stopPropagation();
+        setExpanded(!expanded);
+      });
+
+      if (isRoot) setExpanded(true);
+      return wrapper;
+    }
+
+    function selectNode(node, label) {
+      document.querySelectorAll(".node").forEach(el => el.classList.remove("active"));
+      label.classList.add("active");
+      showNodeDetail(node);
+      renderNodeImage(node);
+    }
+
+    function iconForType(type) {
+      switch (type) {
+        case "CANVAS": return "📄";
+        case "FRAME": return "▣";
+        case "GROUP": return "▢";
+        case "TEXT": return "T";
+        case "RECTANGLE": return "▭";
+        case "INSTANCE": return "◇";
+        case "COMPONENT": return "◆";
+        case "VECTOR": return "✦";
+        case "LINE": return "─";
+        case "ELLIPSE": return "○";
+        default: return "•";
+      }
+    }
+
+    function showNodeDetail(node) {
+      appState.selectedNodeId = node.id;
+      appState.selectedNode = node;
+      appState.selectedImage = createEmptyImageState();
+      appState.previewRequestId += 1;
+      setStatus("画像未取得");
+      clearPreview("画像レンダリング待ちです。");
+      refreshExtractionState(node);
+      const box = node.absoluteBoundingBox;
+
+      els.nodeMeta.innerHTML = `
+        <dt>Name</dt><dd>${escapeHtml(node.name)}</dd>
+        <dt>ID</dt><dd>${escapeHtml(node.id)}</dd>
+        <dt>Type</dt><dd>${escapeHtml(node.type)}</dd>
+        <dt>Size</dt><dd>${box ? `${round(box.width)} × ${round(box.height)}` : "-"}</dd>
+        <dt>Position</dt><dd>${box ? `x:${round(box.x)}, y:${round(box.y)}` : "-"}</dd>
+        <dt>Children</dt><dd>${node.children?.length ?? 0}</dd>
+      `;
+
+      // JSON全体ではなく、選択ノードのみ表示する。
+      els.nodeJson.textContent = JSON.stringify(stripHugeFields(node), null, 2);
+    }
+
+    async function renderNodeImage(node) {
+      const token = els.token.value.trim();
+      const nodeId = node.id;
+      const scale = els.scale.value;
+      const requestId = ++appState.previewRequestId;
+
+      clearPreview("画像レンダリング中...");
+      setStatus("画像レンダリング中...");
+
+      try {
+        const imageUrl = await getNodeImageUrl(appState.fileKey, token, nodeId, scale, "png");
+        if (!isCurrentPreviewRequest(nodeId, requestId)) return;
+        if (!imageUrl) {
+          const message = "このノードは画像化できませんでした。非表示・空ノード・レンダリング不可の可能性があります。";
+          els.previewEmpty.textContent = message;
+          setStatus(message, true);
+          return;
+        }
+
+        appState.selectedImage = { nodeId, scale, format: "png", url: imageUrl, blob: null };
+        showPreviewImage(imageUrl, {
+          loadingMessage: "画像レンダリング中...",
+          successMessage: "画像取得済み",
+          errorMessage: "画像URLの読み込みに失敗しました。URLの有効期限切れや権限不足の可能性があります。",
+          isCurrent: () => isCurrentPreviewRequest(nodeId, requestId),
+        });
+      } catch (error) {
+        if (!isCurrentPreviewRequest(nodeId, requestId)) return;
+        els.previewEmpty.textContent = `画像取得失敗: ${error.message}`;
+        setStatus(`画像取得失敗: ${error.message}`, true);
+      }
+    }
+
+    function isCurrentPreviewRequest(nodeId, requestId) {
+      return appState.selectedNodeId === nodeId && appState.previewRequestId === requestId;
+    }
+
+    function clearPreview(message) {
+      els.previewImage.onload = null;
+      els.previewImage.onerror = null;
+      els.previewImage.style.display = "none";
+      els.previewImage.removeAttribute("src");
+      els.previewEmpty.style.display = "block";
+      els.previewEmpty.textContent = message;
+    }
+
+    function showPreviewImage(imageUrl, options = {}) {
+      const {
+        loadingMessage = "プレビュー読み込み中...",
+        successMessage = "",
+        errorMessage = "画像URLの読み込みに失敗しました。",
+        isCurrent = () => true,
+      } = options;
+
+      clearPreview(loadingMessage);
+      setStatus(loadingMessage);
+      els.previewImage.onload = () => {
+        if (!isCurrent()) return;
+        els.previewEmpty.style.display = "none";
+        els.previewImage.style.display = "block";
+        els.previewWrap.scrollTop = 0;
+        els.previewWrap.scrollLeft = 0;
+        if (successMessage) setStatus(successMessage);
+      };
+      els.previewImage.onerror = () => {
+        if (!isCurrent()) return;
+        els.previewImage.style.display = "none";
+        els.previewEmpty.style.display = "block";
+        els.previewEmpty.textContent = errorMessage;
+        setStatus(errorMessage, true);
+      };
+      els.previewImage.src = imageUrl;
+    }
+
+    async function getNodeImageUrl(fileKey, token, nodeId, scale, format = "png") {
+      const params = new URLSearchParams({
+        ids: nodeId,
+        format,
+      });
+      if (format !== "svg") params.set("scale", scale);
+
+      const url = `https://api.figma.com/v1/images/${encodeURIComponent(fileKey)}?${params}`;
+      const data = await figmaFetch(url, token);
+      return data.images?.[nodeId] ?? null;
+    }
+
+    async function getNodeImageUrls(fileKey, token, nodeIds, scale, format = "png") {
+      const params = new URLSearchParams({
+        ids: nodeIds.join(","),
+        format,
+      });
+      if (format !== "svg") params.set("scale", scale);
+
+      const url = `https://api.figma.com/v1/images/${encodeURIComponent(fileKey)}?${params}`;
+      const data = await figmaFetch(url, token);
+      return data.images ?? {};
+    }
+
+    async function getImageFillUrls(fileKey, token) {
+      const url = `https://api.figma.com/v1/files/${encodeURIComponent(fileKey)}/images`;
+      const data = await figmaFetch(url, token);
+      return data.meta?.images ?? data.images ?? {};
+    }
+
+    function getSelectedJsonText() {
+      if (!appState.selectedNode) return "{}";
+      return JSON.stringify(stripHugeFields(appState.selectedNode), null, 2);
+    }
+
+    function openSelectedImage() {
+      if (!isSelectedImageCurrent()) {
+        setStatus("先に画像を取得してください", true);
+        return;
+      }
+      window.open(appState.selectedImage.url, "_blank", "noopener,noreferrer");
+    }
+
+    function isSelectedImageCurrent() {
+      return Boolean(
+        appState.selectedNode
+        && appState.selectedImage.url
+        && appState.selectedImage.nodeId === appState.selectedNode.id
+        && appState.selectedImage.scale === els.scale.value
+        && appState.selectedImage.format === "png"
+      );
+    }
+
+    async function downloadSelectedBundleZip() {
+      if (!appState.selectedNode) {
+        setStatus("ノードを選択してください", true);
+        return;
+      }
+      if (!window.JSZip) {
+        setStatus("JSZipを読み込めませんでした。", true);
+        return;
+      }
+
+      const token = els.token.value.trim();
+      if (!token) {
+        setStatus("個人アクセストークンを入力してください。", true);
+        return;
+      }
+
+      const scale = els.scale.value;
+      const zip = new JSZip();
+      const selectedFolder = zip.folder("selected");
+      const failures = [];
+      const files = [];
+      const manifest = {
+        generatedAt: new Date().toISOString(),
+        fileKey: appState.fileKey,
+        selectedNode: {
+          id: appState.selectedNode.id,
+          name: appState.selectedNode.name ?? "",
+          type: appState.selectedNode.type ?? "",
+        },
+        export: {
+          imageFormat: "png",
+          scale,
+        },
+        counts: {
+          images: appState.imageNodes.length,
+          composites: appState.compositeImageNodes.length,
+          backgroundFills: countImageFills(appState.compositeImageNodes),
+          assets: appState.assetNodes.length,
+        },
+        classificationRules: {
+          selected: "Selected node render is the final target/reference image.",
+          images: "Nodes with IMAGE fills and no children. Saved as rendered node images.",
+          composites: "Nodes with IMAGE fills and children. Saved as rendered composite images.",
+          backgroundFills: "IMAGE fills on nodes with children. Saved as original imageRef files when available plus fill metadata JSON.",
+          assets: "Component, instance, or asset-like frame candidates. Saved as rendered node assets.",
+        },
+        files,
+        failures,
+      };
+
+      setStatus("一括DL準備中...");
+      selectedFolder.file("selected.json", getSelectedJsonText());
+      files.push("selected/selected.json");
+      selectedFolder.file("selected.full.json", JSON.stringify(appState.selectedNode, null, 2));
+      files.push("selected/selected.full.json");
+
+      try {
+        const selectedBlob = await fetchSelectedNodePngBlob(token, scale);
+        selectedFolder.file("selected.png", selectedBlob);
+        files.push("selected/selected.png");
+      } catch (error) {
+        const failure = createImageFailure("selected", appState.selectedNode, error.stage || "unknown", error, error.diagnostics);
+        failures.push(failure);
+      }
+
+      await addBundleAssetGroup(zip, {
+        groupName: "images",
+        items: appState.imageNodes,
+        token,
+        scale,
+        files,
+        failures,
+      });
+      await addBundleAssetGroup(zip, {
+        groupName: "composites",
+        items: appState.compositeImageNodes,
+        token,
+        scale,
+        files,
+        failures,
+      });
+      await addBundleBackgroundFills(zip, {
+        items: appState.compositeImageNodes,
+        token,
+        files,
+        failures,
+      });
+      await addBundleAssetGroup(zip, {
+        groupName: "assets",
+        items: appState.assetNodes,
+        token,
+        scale,
+        files,
+        failures,
+      });
+
+      manifest.successCount = files.length;
+      manifest.failureCount = failures.length;
+      zip.file("manifest.json", JSON.stringify(manifest, null, 2));
+
+      try {
+        setStatus("一括DL生成中...");
+        const zipBlob = await zip.generateAsync({ type: "blob" });
+        downloadBlob(zipBlob, `${formatZipBaseName()}_bundle.zip`);
+        setStatus(
+          failures.length
+            ? `一括DLをダウンロードしました（一部失敗 ${failures.length}件）`
+            : "一括DLをダウンロードしました",
+          failures.length > 0
+        );
+      } catch (error) {
+        setStatus(`一括DL作成失敗: ${error.message}`, true);
+      }
+    }
+
+    async function fetchSelectedNodePngBlob(token, scale) {
+      if (
+        appState.selectedImage.blob
+        && appState.selectedImage.nodeId === appState.selectedNode.id
+        && appState.selectedImage.scale === scale
+        && appState.selectedImage.format === "png"
+      ) {
+        return appState.selectedImage.blob;
+      }
+
+      let imageUrl = (
+        appState.selectedImage.nodeId === appState.selectedNode.id
+        && appState.selectedImage.scale === scale
+        && appState.selectedImage.format === "png"
+      ) ? appState.selectedImage.url : "";
+      if (!imageUrl) {
+        const urlStartedAt = performance.now();
+        try {
+          imageUrl = await getNodeImageUrl(appState.fileKey, token, appState.selectedNode.id, scale, "png");
+        } catch (error) {
+          error.stage = "get-image-url";
+          error.diagnostics = {
+            imageUrlReturned: false,
+            durationMs: measureDuration(urlStartedAt),
+          };
+          throw error;
+        }
+        if (!imageUrl) {
+          const error = new Error("選択ノードの画像URLを取得できませんでした");
+          error.stage = "get-image-url";
+          error.diagnostics = {
+            imageUrlReturned: false,
+            durationMs: measureDuration(urlStartedAt),
+          };
+          throw error;
+        }
+        appState.selectedImage = {
+          nodeId: appState.selectedNode.id,
+          scale,
+          format: "png",
+          url: imageUrl,
+          blob: null,
+        };
+      }
+
+      const fetchStartedAt = performance.now();
+      let blob;
+      try {
+        blob = await fetchImageBlob(imageUrl);
+      } catch (error) {
+        error.stage = "fetch-image-blob";
+        error.diagnostics = {
+          imageUrlReturned: true,
+          imageUrl,
+          imageUrlHost: getUrlHost(imageUrl),
+          durationMs: measureDuration(fetchStartedAt),
+          ...error.fetchDiagnostics,
+        };
+        throw error;
+      }
+      appState.selectedImage.blob = blob;
+      return blob;
+    }
+
+    async function addBundleAssetGroup(zip, options) {
+      const { groupName, items, token, scale, files, failures } = options;
+      const groupFolder = zip.folder(groupName);
+      const pngFolder = groupFolder.folder("png");
+      const jsonFolder = groupFolder.folder("json");
+
+      if (!items.length) return;
+
+      const ids = items.map(item => item.node.id);
+      let imageUrls = {};
+      try {
+        imageUrls = await getNodeImageUrls(appState.fileKey, token, ids, scale, "png");
+      } catch (error) {
+        failures.push({
+          group: groupName,
+          message: `画像URL一覧を取得できませんでした: ${error.message}`,
+        });
+      }
+
+      for (let index = 0; index < items.length; index += 1) {
+        const item = items[index];
+        const baseName = formatAssetFileName(item.node, index);
+        const jsonPath = `${groupName}/json/${baseName}.json`;
+        jsonFolder.file(`${baseName}.json`, JSON.stringify(stripHugeFields(item.node), null, 2));
+        files.push(jsonPath);
+
+        const imageUrl = imageUrls[item.node.id];
+        if (!imageUrl) {
+          failures.push(createImageFailure(
+            groupName,
+            item.node,
+            "get-image-url",
+            new Error("画像URLを取得できませんでした"),
+            { imageUrlReturned: false }
+          ));
+          setStatus(`一括DL準備中... ${groupName} ${index + 1}/${items.length}`);
+          continue;
+        }
+
+        const fetchStartedAt = performance.now();
+        try {
+          const blob = await fetchImageBlob(imageUrl);
+          const pngPath = `${groupName}/png/${baseName}.png`;
+          pngFolder.file(`${baseName}.png`, blob);
+          files.push(pngPath);
+        } catch (error) {
+          const failure = createImageFailure(groupName, item.node, "fetch-image-blob", error, {
+            imageUrlReturned: true,
+            imageUrl,
+            imageUrlHost: getUrlHost(imageUrl),
+            durationMs: measureDuration(fetchStartedAt),
+            ...error.fetchDiagnostics,
+          });
+          failures.push(failure);
+        }
+
+        setStatus(`一括DL準備中... ${groupName} ${index + 1}/${items.length}`);
+      }
+    }
+
+    async function addBundleBackgroundFills(zip, options) {
+      const { items, token, files, failures } = options;
+      const groupName = "background-fills";
+      const groupFolder = zip.folder(groupName);
+      const originalsFolder = groupFolder.folder("originals");
+      const jsonFolder = groupFolder.folder("json");
+      const fillItems = [];
+
+      for (const item of items) {
+        item.imageFills.forEach((fill, fillIndex) => {
+          fillItems.push({ item, fill, fillIndex });
+        });
+      }
+      if (!fillItems.length) return;
+
+      let imageFillUrls = {};
+      try {
+        imageFillUrls = await getImageFillUrls(appState.fileKey, token);
+      } catch (error) {
+        failures.push({
+          group: groupName,
+          stage: "get-image-fill-urls",
+          message: `imageRef URL一覧を取得できませんでした: ${error.message}`,
+        });
+      }
+
+      for (let index = 0; index < fillItems.length; index += 1) {
+        const { item, fill, fillIndex } = fillItems[index];
+        const baseName = `${formatAssetFileName(item.node, index)}_fill${fillIndex + 1}`;
+        const meta = createBackgroundFillMeta(item, fill, fillIndex);
+        const jsonPath = `${groupName}/json/${baseName}.json`;
+        jsonFolder.file(`${baseName}.json`, JSON.stringify(meta, null, 2));
+        files.push(jsonPath);
+
+        if (!fill.imageRef) {
+          failures.push(createImageFailure(
+            groupName,
+            item.node,
+            "missing-image-ref",
+            new Error("背景fillにimageRefがありません"),
+            { fillIndex }
+          ));
+          continue;
+        }
+
+        const imageUrl = imageFillUrls[fill.imageRef];
+        if (!imageUrl) {
+          failures.push(createImageFailure(
+            groupName,
+            item.node,
+            "get-image-fill-url",
+            new Error("imageRefの元画像URLを取得できませんでした"),
+            { fillIndex, imageRef: fill.imageRef, imageUrlReturned: false }
+          ));
+          continue;
+        }
+
+        const fetchStartedAt = performance.now();
+        try {
+          const blob = await fetchImageBlob(imageUrl);
+          const extension = extensionFromBlobType(blob.type);
+          const originalPath = `${groupName}/originals/${baseName}.${extension}`;
+          originalsFolder.file(`${baseName}.${extension}`, blob);
+          files.push(originalPath);
+        } catch (error) {
+          const failure = createImageFailure(groupName, item.node, "fetch-image-fill-blob", error, {
+            fillIndex,
+            imageRef: fill.imageRef,
+            imageUrlReturned: true,
+            imageUrl,
+            imageUrlHost: getUrlHost(imageUrl),
+            durationMs: measureDuration(fetchStartedAt),
+            ...error.fetchDiagnostics,
+          });
+          failures.push(failure);
+        }
+
+        setStatus(`一括DL準備中... ${groupName} ${index + 1}/${fillItems.length}`);
+      }
+    }
+
+    function wait(ms) {
+      return new Promise(resolve => setTimeout(resolve, ms));
+    }
+
+    function createBackgroundFillMeta(item, fill, fillIndex) {
+      const box = item.node.absoluteBoundingBox;
+      return {
+        kind: "background-fill",
+        classification: "image-fill-with-children",
+        nodeId: item.node.id ?? "",
+        nodeName: item.node.name ?? "",
+        nodeType: item.node.type ?? "",
+        nodePath: item.path,
+        nodeSize: box ? {
+          x: round(box.x),
+          y: round(box.y),
+          width: round(box.width),
+          height: round(box.height),
+        } : null,
+        childCount: item.node.children?.length ?? 0,
+        fillIndex,
+        fill: {
+          blendMode: fill.blendMode ?? null,
+          type: fill.type ?? null,
+          scaleMode: fill.scaleMode ?? null,
+          imageRef: fill.imageRef ?? null,
+          imageTransform: fill.imageTransform ?? null,
+          scalingFactor: fill.scalingFactor ?? null,
+          rotation: fill.rotation ?? null,
+          opacity: fill.opacity ?? 1,
+          visible: fill.visible ?? true,
+        },
+        savedAs: {
+          composite: "composites/",
+          backgroundOriginal: "background-fills/originals/",
+          backgroundMeta: "background-fills/json/",
+        },
+        note: "Original imageRef asset for a node that has children. Use composites if this node should remain a single rendered asset; use this original plus fill metadata if it should be recreated as a background.",
+      };
+    }
+
+    function extensionFromBlobType(type) {
+      switch (String(type).toLowerCase()) {
+        case "image/jpeg":
+        case "image/jpg":
+          return "jpg";
+        case "image/webp":
+          return "webp";
+        case "image/gif":
+          return "gif";
+        case "image/svg+xml":
+          return "svg";
+        case "image/png":
+        default:
+          return "png";
+      }
+    }
+
+    function createImageFailure(group, node, stage, error, diagnostics = {}) {
+      return {
+        group,
+        nodeId: node?.id ?? "",
+        nodeName: node?.name ?? "",
+        nodeType: node?.type ?? "",
+        stage,
+        ...getNodeSizeDiagnostics(node),
+        ...diagnostics,
+        errorName: error?.name ?? "Error",
+        message: error?.message ?? String(error),
+      };
+    }
+
+    function getNodeSizeDiagnostics(node) {
+      const box = node?.absoluteBoundingBox;
+      if (!box) {
+        return {
+          bounds: null,
+          estimatedMegapixels: null,
+        };
+      }
+
+      const width = Number(box.width) || 0;
+      const height = Number(box.height) || 0;
+      return {
+        bounds: {
+          x: round(box.x),
+          y: round(box.y),
+          width: round(width),
+          height: round(height),
+        },
+        estimatedMegapixels: round((width * height) / 1000000),
+      };
+    }
+
+    function getUrlHost(url) {
+      try {
+        return new URL(url).host;
+      } catch {
+        return "";
+      }
+    }
+
+    function measureDuration(startedAt) {
+      return Math.round(performance.now() - startedAt);
+    }
+
+    async function copySelectedJson() {
+      if (!appState.selectedNode) {
+        setStatus("ノードを選択してください", true);
+        return;
+      }
+      try {
+        await navigator.clipboard.writeText(getSelectedJsonText());
+        setStatus("JSONをクリップボードにコピーしました");
+      } catch {
+        setStatus("コピーに失敗しました。HTTPSまたはlocalhostで実行してください。", true);
+      }
+    }
+
+    function refreshExtractionState(node) {
+      appState.imageNodes = collectImageFillNodes(node, false);
+      appState.compositeImageNodes = collectImageFillNodes(node, true);
+      appState.assetNodes = collectAssetNodes(node);
+    }
+
+    function collectImageFillNodes(root, withChildren) {
+      const results = [];
+      walkNodes(root, [], (node, path) => {
+        const imageFills = getImageFills(node);
+        if (!imageFills.length) return;
+        const childCount = node.children?.length ?? 0;
+        if (hasChildNodes(node) !== withChildren) return;
+        const box = node.absoluteBoundingBox;
+        results.push({
+          node,
+          path,
+          imageFills,
+          detail: [
+            box ? `${round(box.width)} x ${round(box.height)}` : "size -",
+            withChildren ? `${childCount} children` : "",
+            imageFills[0].scaleMode ? `scale ${imageFills[0].scaleMode}` : "",
+            imageFills[0].imageRef ? `imageRef ${imageFills[0].imageRef}` : "",
+          ].filter(Boolean).join(" / "),
+        });
+      });
+      return results;
+    }
+
+    function collectAssetNodes(root) {
+      const results = [];
+      const assetTypes = new Set(["INSTANCE", "COMPONENT", "FRAME"]);
+      const keywordPattern = /asset|component|icon|logo|cta|link|nav|card|banner|menu|more|購入|戻る|送信|確認|カート/i;
+
+      walkNodes(root, [], (node, path) => {
+        if (!assetTypes.has(node.type)) return;
+        const reasons = [];
+        if (node.type === "INSTANCE" || node.type === "COMPONENT") reasons.push("部品ノード");
+        if (keywordPattern.test(node.name ?? "")) reasons.push("Assets系名称");
+        if (Array.isArray(node.interactions) && node.interactions.length > 0) reasons.push("interactionsあり");
+        if (!reasons.length) return;
+
+        const box = node.absoluteBoundingBox;
+        results.push({
+          node,
+          path,
+          reasons,
+          detail: [
+            box ? `${round(box.width)} x ${round(box.height)}` : "size -",
+            reasons.join(", "),
+          ].join(" / "),
+        });
+      });
+      return results;
+    }
+
+    function walkNodes(node, parentPath, visitor) {
+      if (!node) return;
+      const path = [...parentPath, node.name || node.id];
+      visitor(node, path);
+      for (const child of node.children ?? []) {
+        walkNodes(child, path, visitor);
+      }
+    }
+
+    function getImageFills(node) {
+      if (!Array.isArray(node.fills)) return [];
+      return node.fills.filter(fill => fill?.type === "IMAGE");
+    }
+
+    function hasChildNodes(node) {
+      return Array.isArray(node.children) && node.children.length > 0;
+    }
+
+    function countImageFills(items) {
+      return items.reduce((total, item) => total + item.imageFills.length, 0);
+    }
+
+    async function fetchImageBlob(imageUrl) {
+      const maxAttempts = 2;
+      const retryDelayMs = 500;
+      let lastError = null;
+      let lastStatus = null;
+
+      for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+        try {
+          const response = await fetch(imageUrl);
+          lastStatus = response.status;
+
+          if (!response.ok) {
+            throw new Error(`画像取得に失敗しました: HTTP ${response.status}`);
+          }
+
+          return response.blob();
+        } catch (error) {
+          lastError = error;
+
+          if (attempt < maxAttempts) {
+            await wait(retryDelayMs);
+          }
+        }
+      }
+
+      lastError.fetchDiagnostics = {
+        attempts: maxAttempts,
+        retryDelayMs,
+        status: lastStatus,
+      };
+      throw lastError;
+    }
+
+    function formatAssetFileName(node, index) {
+      return `${String(index + 1).padStart(3, "0")}_${sanitizeFileName(node.name || "node")}_${sanitizeFileName(node.id)}`.slice(0, 150);
+    }
+
+    function formatZipBaseName() {
+      const node = appState.selectedNode;
+      return sanitizeFileName(node ? `${node.name}_${node.id}` : "design2ai-assets");
+    }
+
+    function sanitizeFileName(value) {
+      return String(value)
+        .replace(/[:\\/<>|"?*\x00-\x1F]+/g, "_")
+        .replace(/[^a-zA-Z0-9ぁ-んァ-ヶ一-龠_-]+/g, "_")
+        .replace(/^_+|_+$/g, "")
+        .slice(0, 120) || "node";
+    }
+
+    function downloadBlob(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    function stripHugeFields(node) {
+      // 表示が重くなりすぎないように、巨大になりやすい子配列は要約する。
+      const copy = { ...node };
+      if (copy.children) {
+        copy.children = copy.children.map(child => ({
+          id: child.id,
+          name: child.name,
+          type: child.type,
+          childCount: child.children?.length ?? 0,
+        }));
+      }
+      return copy;
+    }
+
+    function round(value) {
+      return Math.round(value * 100) / 100;
+    }
+
+    function escapeHtml(value) {
+      return String(value)
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;")
+        .replaceAll("'", "&#039;");
+    }
+
+  </script>
+</body>
+</html>
