@@ -513,6 +513,7 @@
         imageNodes: [],
         compositeImageNodes: [],
         assetNodes: [],
+        vectorExportNodes: [],
       };
     }
 
@@ -606,7 +607,7 @@
       els.loadButton.disabled = true;
 
       try {
-        const url = `https://api.figma.com/v1/files/${encodeURIComponent(fileKey)}`;
+        const url = `https://api.figma.com/v1/files/${encodeURIComponent(fileKey)}?geometry=paths`;
         const json = await figmaFetch(url, token);
         appState.figmaJson = json;
         renderPages(json.document?.children ?? []);
@@ -628,6 +629,7 @@
       appState.imageNodes = [];
       appState.compositeImageNodes = [];
       appState.assetNodes = [];
+      appState.vectorExportNodes = [];
     }
 
     function renderPages(pages) {
@@ -886,6 +888,15 @@
       return data.images ?? {};
     }
 
+    async function getNodeImageUrlsChunked(fileKey, token, nodeIds, scale, format = "png", chunkSize = 50) {
+      const images = {};
+      for (let index = 0; index < nodeIds.length; index += chunkSize) {
+        const chunk = nodeIds.slice(index, index + chunkSize);
+        Object.assign(images, await getNodeImageUrls(fileKey, token, chunk, scale, format));
+      }
+      return images;
+    }
+
     async function getImageFillUrls(fileKey, token) {
       const url = `https://api.figma.com/v1/files/${encodeURIComponent(fileKey)}/images`;
       const data = await figmaFetch(url, token);
@@ -935,7 +946,9 @@
       const zip = new JSZip();
       const selectedFolder = zip.folder("selected");
       const failures = [];
+      const skips = [];
       const files = [];
+      const downloadedFiles = [];
       const manifest = {
         generatedAt: new Date().toISOString(),
         fileKey: appState.fileKey,
@@ -953,6 +966,7 @@
           composites: appState.compositeImageNodes.length,
           backgroundFills: countImageFills(appState.compositeImageNodes),
           assets: appState.assetNodes.length,
+          vectorExports: appState.vectorExportNodes.length,
         },
         classificationRules: {
           selected: "Selected node render is the final target/reference image.",
@@ -960,9 +974,13 @@
           composites: "Nodes with IMAGE fills and children. Saved as rendered composite images.",
           backgroundFills: "IMAGE fills on nodes with children. Saved as original imageRef files when available plus fill metadata JSON.",
           assets: "Component, instance, or asset-like frame candidates. Saved as rendered node assets.",
+          vectorExports: "Nodes with fillGeometry or strokeGeometry. Saved as SVG node exports when Figma Images API succeeds.",
         },
         files,
+        downloadedFiles: "downloaded-files.json",
+        readmeForAi: "README_FOR_AI.md",
         failures,
+        skips,
       };
 
       setStatus("一括DL準備中...");
@@ -975,6 +993,15 @@
         const selectedBlob = await fetchSelectedNodePngBlob(token, scale);
         selectedFolder.file("selected.png", selectedBlob);
         files.push("selected/selected.png");
+        downloadedFiles.push(createDownloadedFileEntry({
+          filePath: "selected/selected.png",
+          mediaType: selectedBlob.type || "image/png",
+          sourceKind: "node-export",
+          node: appState.selectedNode,
+          exportFormat: "png",
+          sourceApi: "GET /v1/images/:fileKey?ids=<nodeId>&format=png",
+          usageHint: "Use this PNG as the final visual reference for the selected Figma node.",
+        }));
       } catch (error) {
         const failure = createImageFailure("selected", appState.selectedNode, error.stage || "unknown", error, error.diagnostics);
         failures.push(failure);
@@ -986,6 +1013,7 @@
         token,
         scale,
         files,
+        downloadedFiles,
         failures,
       });
       await addBundleAssetGroup(zip, {
@@ -994,12 +1022,14 @@
         token,
         scale,
         files,
+        downloadedFiles,
         failures,
       });
       await addBundleBackgroundFills(zip, {
         items: appState.compositeImageNodes,
         token,
         files,
+        downloadedFiles,
         failures,
       });
       await addBundleAssetGroup(zip, {
@@ -1008,11 +1038,34 @@
         token,
         scale,
         files,
+        downloadedFiles,
         failures,
       });
+      await addBundleVectorExports(zip, {
+        items: appState.vectorExportNodes,
+        token,
+        files,
+        downloadedFiles,
+        failures,
+        skips,
+      });
+
+      zip.file("downloaded-files.json", JSON.stringify(downloadedFiles, null, 2));
+      files.push("downloaded-files.json");
+      zip.file("README_FOR_AI.md", createReadmeForAi());
+      files.push("README_FOR_AI.md");
+
+      const failedDownloadLinks = failures.filter(failure => failure.imageUrl);
+      if (failedDownloadLinks.length) {
+        zip.file("failed_download_links.html", createFailedDownloadLinksHtml(failedDownloadLinks));
+        files.push("failed_download_links.html");
+        manifest.failedDownloadLinkCount = failedDownloadLinks.length;
+        manifest.failedDownloadLinks = "failed_download_links.html";
+      }
 
       manifest.successCount = files.length;
       manifest.failureCount = failures.length;
+      manifest.skippedCount = skips.length;
       zip.file("manifest.json", JSON.stringify(manifest, null, 2));
 
       try {
@@ -1020,14 +1073,20 @@
         const zipBlob = await zip.generateAsync({ type: "blob" });
         downloadBlob(zipBlob, `${formatZipBaseName()}_bundle.zip`);
         setStatus(
-          failures.length
-            ? `一括DLをダウンロードしました（一部失敗 ${failures.length}件）`
-            : "一括DLをダウンロードしました",
+          createBundleCompletionMessage(failures.length, skips.length),
           failures.length > 0
         );
       } catch (error) {
         setStatus(`一括DL作成失敗: ${error.message}`, true);
       }
+    }
+
+    function createBundleCompletionMessage(failureCount, skippedCount) {
+      const details = [];
+      if (skippedCount) details.push(`SVGスキップ ${skippedCount}件`);
+      if (failureCount) details.push(`取得失敗 ${failureCount}件`);
+      if (!details.length) return "一括DLをダウンロードしました";
+      return `一括DLをダウンロードしました（${details.join(" / ")}）`;
     }
 
     async function fetchSelectedNodePngBlob(token, scale) {
@@ -1095,7 +1154,7 @@
     }
 
     async function addBundleAssetGroup(zip, options) {
-      const { groupName, items, token, scale, files, failures } = options;
+      const { groupName, items, token, scale, files, downloadedFiles, failures } = options;
       const groupFolder = zip.folder(groupName);
       const pngFolder = groupFolder.folder("png");
       const jsonFolder = groupFolder.folder("json");
@@ -1139,6 +1198,15 @@
           const pngPath = `${groupName}/png/${baseName}.png`;
           pngFolder.file(`${baseName}.png`, blob);
           files.push(pngPath);
+          downloadedFiles.push(createDownloadedFileEntry({
+            filePath: pngPath,
+            mediaType: blob.type || "image/png",
+            sourceKind: "node-export",
+            node: item.node,
+            exportFormat: "png",
+            sourceApi: "GET /v1/images/:fileKey?ids=<nodeId>&format=png",
+            usageHint: "Use this PNG when the node should be treated as a rendered image asset.",
+          }));
         } catch (error) {
           const failure = createImageFailure(groupName, item.node, "fetch-image-blob", error, {
             imageUrlReturned: true,
@@ -1155,7 +1223,7 @@
     }
 
     async function addBundleBackgroundFills(zip, options) {
-      const { items, token, files, failures } = options;
+      const { items, token, files, downloadedFiles, failures } = options;
       const groupName = "background-fills";
       const groupFolder = zip.folder(groupName);
       const originalsFolder = groupFolder.folder("originals");
@@ -1218,6 +1286,17 @@
           const originalPath = `${groupName}/originals/${baseName}.${extension}`;
           originalsFolder.file(`${baseName}.${extension}`, blob);
           files.push(originalPath);
+          downloadedFiles.push(createDownloadedFileEntry({
+            filePath: originalPath,
+            mediaType: blob.type || mediaTypeFromExtension(extension),
+            sourceKind: "paint",
+            node: item.node,
+            sourceProperty: "fills",
+            sourceIndex: fillIndex,
+            imageRef: fill.imageRef,
+            sourceApi: "GET /v1/files/:fileKey/images",
+            usageHint: "Use this original IMAGE paint asset when recreating the node background.",
+          }));
         } catch (error) {
           const failure = createImageFailure(groupName, item.node, "fetch-image-fill-blob", error, {
             fillIndex,
@@ -1232,6 +1311,77 @@
         }
 
         setStatus(`一括DL準備中... ${groupName} ${index + 1}/${fillItems.length}`);
+      }
+    }
+
+    async function addBundleVectorExports(zip, options) {
+      const { items, token, files, downloadedFiles, failures, skips } = options;
+      const groupName = "assets";
+      const svgFolder = zip.folder(groupName).folder("svg");
+
+      if (!items.length) return;
+
+      const ids = items.map(item => item.node.id);
+      let imageUrls = {};
+      let imageUrlListError = null;
+      try {
+        imageUrls = await getNodeImageUrlsChunked(appState.fileKey, token, ids, "1", "svg");
+      } catch (error) {
+        imageUrlListError = error;
+      }
+
+      for (let index = 0; index < items.length; index += 1) {
+        const item = items[index];
+        const baseName = formatAssetFileName(item.node, index);
+        const imageUrl = imageUrls[item.node.id];
+        if (!imageUrl) {
+          skips.push(createImageFailure(
+            groupName,
+            item.node,
+            "get-svg-export-url",
+            new Error(imageUrlListError
+              ? `SVG export URL一覧を取得できませんでした: ${imageUrlListError.message}`
+              : "SVG export URLを取得できませんでした"),
+            {
+              exportFormat: "svg",
+              sourceProperty: item.sourceProperty,
+              imageUrlReturned: false,
+            }
+          ));
+          setStatus(`一括DL準備中... svg ${index + 1}/${items.length}`);
+          continue;
+        }
+
+        const fetchStartedAt = performance.now();
+        try {
+          const blob = await fetchImageBlob(imageUrl);
+          const svgPath = `${groupName}/svg/${baseName}.svg`;
+          svgFolder.file(`${baseName}.svg`, blob);
+          files.push(svgPath);
+          downloadedFiles.push(createDownloadedFileEntry({
+            filePath: svgPath,
+            mediaType: blob.type || "image/svg+xml",
+            sourceKind: "node-export",
+            node: item.node,
+            sourceProperty: item.sourceProperty,
+            exportFormat: "svg",
+            sourceApi: "GET /v1/images/:fileKey?ids=<nodeId>&format=svg",
+            usageHint: "Use this SVG for decorative vectors, icons, logos, and complex geometry. Do not approximate it with CSS border.",
+          }));
+        } catch (error) {
+          const failure = createImageFailure(groupName, item.node, "fetch-svg-export-blob", error, {
+            exportFormat: "svg",
+            sourceProperty: item.sourceProperty,
+            imageUrlReturned: true,
+            imageUrl,
+            imageUrlHost: getUrlHost(imageUrl),
+            durationMs: measureDuration(fetchStartedAt),
+            ...error.fetchDiagnostics,
+          });
+          skips.push(failure);
+        }
+
+        setStatus(`一括DL準備中... svg ${index + 1}/${items.length}`);
       }
     }
 
@@ -1293,6 +1443,60 @@
       }
     }
 
+    function mediaTypeFromExtension(extension) {
+      switch (String(extension).toLowerCase()) {
+        case "jpg":
+        case "jpeg":
+          return "image/jpeg";
+        case "webp":
+          return "image/webp";
+        case "gif":
+          return "image/gif";
+        case "svg":
+          return "image/svg+xml";
+        case "png":
+        default:
+          return "image/png";
+      }
+    }
+
+    function createDownloadedFileEntry(options) {
+      const {
+        filePath,
+        mediaType,
+        sourceKind,
+        node,
+        sourceProperty,
+        sourceIndex,
+        imageRef,
+        exportFormat,
+        sourceApi,
+        usageHint,
+      } = options;
+      const fileName = filePath.split("/").pop() || filePath;
+      const extension = fileName.includes(".") ? fileName.split(".").pop().toLowerCase() : "";
+      const entry = {
+        filePath,
+        fileName,
+        extension,
+        mediaType,
+        sourceJsonFile: "selected.full.json",
+        sourceKind,
+        sourceNodeId: node?.id ?? "",
+        sourceNodeName: node?.name ?? "",
+        sourceNodeType: node?.type ?? "",
+      };
+
+      if (sourceProperty !== undefined) entry.sourceProperty = sourceProperty;
+      if (sourceIndex !== undefined) entry.sourceIndex = sourceIndex;
+      if (imageRef !== undefined) entry.imageRef = imageRef;
+      if (exportFormat !== undefined) entry.exportFormat = exportFormat;
+      if (sourceApi !== undefined) entry.sourceApi = sourceApi;
+      if (usageHint !== undefined) entry.usageHint = usageHint;
+
+      return entry;
+    }
+
     function createImageFailure(group, node, stage, error, diagnostics = {}) {
       return {
         group,
@@ -1305,6 +1509,110 @@
         errorName: error?.name ?? "Error",
         message: error?.message ?? String(error),
       };
+    }
+
+    function createReadmeForAi() {
+      return `# README_FOR_AI
+
+このZIPには、Figmaから取得したJSON、画像、SVGなど、選択デザインをHTML/CSSで再現するための素材が含まれています。
+
+## アセット参照ルール
+
+- 画像やSVGを参照するときは、必ず \`downloaded-files.json\` を確認してください。
+- 画像やSVGのパスは、\`downloaded-files.json\` の \`filePath\` をそのまま使ってください。
+- Figmaのノード名、レイヤー名、nodeIdからファイル名を推測してはいけません。
+- ZIP内に必要な素材ファイルが見つからない場合は、\`failed_download_links.html\` の再取得用リンクも確認してください。
+
+## SVGの使用ルール
+
+- 曲線装飾、装飾線、アイコン、ロゴ、複雑なベクター形状にはSVGを優先して使ってください。
+- \`VECTOR\`、\`LINE\`、\`BOOLEAN_OPERATION\` など、geometry由来のノードに対応するSVGが \`downloaded-files.json\` にある場合は、CSSの \`border\`、疑似要素、近似図形で再現せず、そのSVGを使ってください。
+- 単純な矩形、背景色、通常の水平線・垂直線、単純な円はCSSで再現してかまいません。
+- SVGを使うべきかCSSでよいか迷う装飾・線・ベクター要素は、SVGを優先してください。
+
+## JSONファイル
+
+- \`selected/selected.full.json\` には、選択されたFigmaノードの詳細なJSONが入っています。
+- \`selected/selected.json\` は、確認しやすいよう一部を軽量化したJSONです。
+- \`downloaded-files.json\` は、このTOOLが実際に保存し、ZIPへ同梱できたファイルの索引です。
+- \`manifest.json\` は、ZIPの内容や失敗情報の概要です。
+
+## ダウンロード失敗ファイル
+
+- \`failed_download_links.html\` は、保存できなかった素材の再取得用リンク集です。
+- 必要な素材ファイルがZIP内に見つからない場合は、このリンク集も確認してください。
+- 取得できた素材はプロジェクト内に保存し、保存後のローカルパスをHTML/CSSで使ってください。
+- 再取得した素材を使った場合は、どのファイルをどこに保存して参照したかを報告してください。
+- リンクURLは一時的な可能性があるため、直接参照し続けないでください。
+`;
+    }
+
+    function createFailedDownloadLinksHtml(failures) {
+      const rows = failures.map((failure, index) => {
+        const filename = formatFailureDownloadFileName(failure, index);
+        return `
+          <tr>
+            <td>${index + 1}</td>
+            <td>${escapeHtml(failure.group ?? "")}</td>
+            <td>${escapeHtml(failure.nodeName ?? "")}</td>
+            <td><code>${escapeHtml(failure.nodeId ?? "")}</code></td>
+            <td>${escapeHtml(failure.stage ?? "")}</td>
+            <td>${escapeHtml(failure.message ?? "")}</td>
+            <td><code>${escapeHtml(filename)}</code></td>
+            <td><a href="${escapeHtml(failure.imageUrl)}" download="${escapeHtml(filename)}" target="_blank" rel="noopener noreferrer">open</a></td>
+          </tr>
+        `;
+      }).join("");
+
+      return `<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <title>Failed image download links</title>
+  <style>
+    body { font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; margin: 24px; color: #1f2933; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { border: 1px solid #d8dee4; padding: 8px 10px; text-align: left; vertical-align: top; }
+    th { background: #f6f8fa; }
+    code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; }
+    p { color: #59636e; }
+  </style>
+</head>
+<body>
+  <h1>Failed image download links</h1>
+  <p>ZIPに同梱できなかった画像の直接リンクです。Figmaが発行する一時URLのため、期限切れになる可能性があります。</p>
+  <table>
+    <thead>
+      <tr>
+        <th>#</th>
+        <th>group</th>
+        <th>nodeName</th>
+        <th>nodeId</th>
+        <th>stage</th>
+        <th>message</th>
+        <th>filename</th>
+        <th>link</th>
+      </tr>
+    </thead>
+    <tbody>${rows}</tbody>
+  </table>
+</body>
+</html>`;
+    }
+
+    function formatFailureDownloadFileName(failure, index) {
+      if (failure.group === "selected") return "selected.png";
+
+      const base = formatAssetFileName({
+        id: failure.nodeId || `failure-${index + 1}`,
+        name: failure.nodeName || failure.group || "failed-image",
+      }, index);
+
+      if (failure.fillIndex !== undefined) {
+        return `${base}_fill${Number(failure.fillIndex) + 1}.png`;
+      }
+
+      return `${base}.${failure.exportFormat === "svg" ? "svg" : "png"}`;
     }
 
     function getNodeSizeDiagnostics(node) {
@@ -1358,6 +1666,7 @@
       appState.imageNodes = collectImageFillNodes(node, false);
       appState.compositeImageNodes = collectImageFillNodes(node, true);
       appState.assetNodes = collectAssetNodes(node);
+      appState.vectorExportNodes = collectVectorExportNodes(node);
     }
 
     function collectImageFillNodes(root, withChildren) {
@@ -1408,6 +1717,45 @@
         });
       });
       return results;
+    }
+
+    function collectVectorExportNodes(root) {
+      const results = [];
+      const svgExportableTypes = new Set([
+        "VECTOR",
+        "LINE",
+        "BOOLEAN_OPERATION",
+        "STAR",
+        "POLYGON",
+      ]);
+
+      walkNodes(root, [], (node, path) => {
+        if (!svgExportableTypes.has(node.type)) return;
+
+        const sourceProperty = getGeometrySourceProperty(node);
+        if (!sourceProperty) return;
+
+        const box = node.absoluteBoundingBox;
+        results.push({
+          node,
+          path,
+          sourceProperty,
+          detail: [
+            box ? `${round(box.width)} x ${round(box.height)}` : "size -",
+            sourceProperty,
+          ].join(" / "),
+        });
+      });
+      return results;
+    }
+
+    function getGeometrySourceProperty(node) {
+      const hasFillGeometry = Array.isArray(node.fillGeometry) && node.fillGeometry.length > 0;
+      const hasStrokeGeometry = Array.isArray(node.strokeGeometry) && node.strokeGeometry.length > 0;
+      if (hasFillGeometry && hasStrokeGeometry) return "fillGeometry,strokeGeometry";
+      if (hasFillGeometry) return "fillGeometry";
+      if (hasStrokeGeometry) return "strokeGeometry";
+      return "";
     }
 
     function walkNodes(node, parentPath, visitor) {
@@ -1466,7 +1814,7 @@
     }
 
     function formatAssetFileName(node, index) {
-      return `${String(index + 1).padStart(3, "0")}_${sanitizeFileName(node.name || "node")}_${sanitizeFileName(node.id)}`.slice(0, 150);
+      return `${sanitizeFileName(node.id)}_${sanitizeFileName(node.name || "node")}_${String(index + 1).padStart(3, "0")}`.slice(0, 150);
     }
 
     function formatZipBaseName() {
